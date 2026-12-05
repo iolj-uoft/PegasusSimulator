@@ -63,51 +63,51 @@ class PegasusApp:
 
         # Launch one of the worlds provided by NVIDIA
         self.pg.load_environment(SIMULATION_ENVIRONMENTS["Curved Gridroom"])
-        self.add_apriltag(self.world.stage, "/World/landing_pad", "/home/austin/PegasusSimulator/assets/tag36h11_id0.png", size=0.5, pos=(2.0, 0.0, 0.002))   # 2 mm up to avoid z-fighting with the floor
+        self.add_apriltag(self.world.stage, "/World/landing_pad", "/home/austin/PegasusSimulator/assets/tag36h11_id0.png", size=0.5, pos=(0.0, 0.0, 0.002))   # 2 mm up to avoid z-fighting with the floor
         
-        cube_2 = self.world.scene.add(
-            DynamicCuboid(
-                prim_path="/new_cube_2",
-                name="cube_1",
-                position=np.array([0, 3.00, 0.1]),
-                scale=np.array([1.0, 1.0, 1.0]),
-                size=1.0,
-                color=np.array([255, 0, 0]),
-            )
-        )
+        # cube_2 = self.world.scene.add(
+        #     DynamicCuboid(
+        #         prim_path="/new_cube_2",
+        #         name="cube_1",
+        #         position=np.array([0, 3.00, 0.1]),
+        #         scale=np.array([1.0, 1.0, 1.0]),
+        #         size=1.0,
+        #         color=np.array([255, 0, 0]),
+        #     )
+        # )
         
-        cube_3 = self.world.scene.add(
-                    DynamicCuboid(
-                        prim_path="/new_cube_3",
-                        name="cube_2",
-                        position=np.array([3.0, 0, 0.1]),
-                        scale=np.array([1.0, 1.0, 1.0]),
-                        size=1.0,
-                        color=np.array([0, 255, 0]),
-                    )
-                )
+        # cube_3 = self.world.scene.add(
+        #             DynamicCuboid(
+        #                 prim_path="/new_cube_3",
+        #                 name="cube_2",
+        #                 position=np.array([3.0, 0, 0.1]),
+        #                 scale=np.array([1.0, 1.0, 1.0]),
+        #                 size=1.0,
+        #                 color=np.array([0, 255, 0]),
+        #             )
+        #         )
         
-        cube_4 = self.world.scene.add(
-                            DynamicCuboid(
-                                prim_path="/new_cube_4",
-                                name="cube_3",
-                                position=np.array([0, -3.0, 0.1]),
-                                scale=np.array([1.0, 1.0, 1.0]),
-                                size=1.0,
-                                color=np.array([0, 0, 255]),
-                            )
-                        )
+        # cube_4 = self.world.scene.add(
+        #                     DynamicCuboid(
+        #                         prim_path="/new_cube_4",
+        #                         name="cube_3",
+        #                         position=np.array([0, -3.0, 0.1]),
+        #                         scale=np.array([1.0, 1.0, 1.0]),
+        #                         size=1.0,
+        #                         color=np.array([0, 0, 255]),
+        #                     )
+        #                 )
         
-        cube_5 = self.world.scene.add(
-                                    DynamicCuboid(
-                                        prim_path="/new_cube_5",
-                                        name="cube_4",
-                                        position=np.array([-3.0, 0, -0.1]),
-                                        scale=np.array([1.0, 1.0, 1.0]),
-                                        size=1.0,
-                                        color=np.array([255, 255, 255]),
-                                    )
-                                )
+        # cube_5 = self.world.scene.add(
+        #                             DynamicCuboid(
+        #                                 prim_path="/new_cube_5",
+        #                                 name="cube_4",
+        #                                 position=np.array([-3.0, 0, -0.1]),
+        #                                 scale=np.array([1.0, 1.0, 1.0]),
+        #                                 size=1.0,
+        #                                 color=np.array([255, 255, 255]),
+        #                             )
+        #                         )
         
 
         # Create the vehicle
