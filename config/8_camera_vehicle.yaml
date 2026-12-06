@@ -1,0 +1,48 @@
+# Scene config for scripts/8_camera_vehicle.py
+# Run:  ~/isaacsim/python.sh scripts/8_camera_vehicle.py --config scripts/config/8_camera_vehicle.yaml [--headless]
+# Units: metres, kilograms, seconds, degrees. Relative paths are resolved from the repository root.
+
+world:
+  global_coordinates: [22.877292513756593, 120.206613535708, 0.0]   # lat, lon, alt of the world origin
+  # Set to an entry of SIMULATION_ENVIRONMENTS (e.g. "Curved Gridroom") to load an NVIDIA scene instead of open water.
+  # Note: a scene with a floor at z=0 will stop the platform from floating unless water.level is raised above it.
+  environment: null
+
+water:
+  level: 0.0
+  size: 200.0                # side of the visual water plane
+
+pier:                        # fixed take-off pier for the drone; set enabled: false to remove it
+  enabled: true
+  position: [0.0, 0.0, -0.25]
+  scale: [0.8, 0.8, 1.5]     # top at position.z + scale.z/2 = 0.5
+
+platform:                    # kwargs of floating_platform.FloatingPlatform
+  path: /World/usv
+  position: [2.0, 0.0]       # x, y; z is set to the equilibrium draft
+  size: [1.0, 1.0, 0.3]      # length, width, height
+  mass: 120.0
+  wave_amplitude: 0.05
+  wave_length: 6.0
+  wave_period: 3.0
+  wave_direction_deg: 0.0
+  current: [50.0, 5.0]        # constant horizontal force (N), makes the box drift
+  drag_coeff: [60.0, 60.0, 160.0]
+  grid: 3
+  water_density: 1000.0
+
+apriltag:                    # mounted on the platform deck
+  image: assets/tag36h11_id0.png
+  size: 0.5                  # full printed square including white border
+  offset: [0.0, 0.0]         # x, y on the deck
+
+drone:
+  position: [0.0, 0.0, 0.57] # on top of the pier
+  yaw_deg: 0.0
+  ros2_namespace: drone
+  camera:
+    update_rate: 60.0
+    resolution: [640, 480]
+    position: [0.0, 0.0, 0.0]
+    orientation: [0.0, 90.0, 0.0]   # pitch 90 = looking straight down
+    depth: false

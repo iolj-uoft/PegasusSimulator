@@ -8,21 +8,33 @@
 """
 
 # Imports to start Isaac Sim from this script
+import argparse
+import os
 import carb
 from isaacsim import SimulationApp
+
+REPO_ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
+
+# Command-line args must be read before SimulationApp starts (headless is fixed at startup)
+parser = argparse.ArgumentParser(description="Pegasus camera vehicle over a floating AprilTag platform")
+parser.add_argument("--config", default=os.path.join(REPO_ROOT, "scripts", "config", "8_camera_vehicle.yaml"),
+                    help="scene YAML config")
+parser.add_argument("--headless", action="store_true", help="run without the GUI")
+args, _ = parser.parse_known_args()
 
 # Start Isaac Sim's simulation environment
 # Note: this simulation app must be instantiated right after the SimulationApp import, otherwise the simulator will crash
 # as this is the object that will load all the extensions and load the actual simulator.
-simulation_app = SimulationApp({"headless": False})
+simulation_app = SimulationApp({"headless": args.headless})
 
 # -----------------------------------
 # The actual script should start here
 # -----------------------------------
+import yaml   # PyYAML is provided by Isaac Sim's extensions, so it is importable only after SimulationApp starts
 import omni.timeline
 from omni.isaac.core.world import World
 
-from omni.isaac.core.objects import DynamicCuboid
+from omni.isaac.core.objects import DynamicCuboid, FixedCuboid
 from pxr import UsdGeom, UsdShade, Sdf, Gf
 import numpy as np
 
@@ -38,14 +50,20 @@ from pegasus.simulator.logic.interface.pegasus_interface import PegasusInterface
 # Auxiliary scipy and numpy modules
 from scipy.spatial.transform import Rotation
 
+# Floating box + water (buoyancy ported from leonlime/isaac_underwater), lives next to this script
+from floating_platform import FloatingPlatform, add_water_surface
+
 class PegasusApp:
     """
     A Template class that serves as an example on how to build a simple Isaac Sim standalone App.
     """
 
-    def __init__(self):
+    def __init__(self, cfg):
         """
         Method that initializes the PegasusApp and is used to setup the simulation environment.
+
+        Args:
+            cfg (dict): scene configuration, see scripts/config/8_camera_vehicle.yaml
         """
 
         # Acquire the timeline that will be used to start/stop the simulation
@@ -54,16 +72,32 @@ class PegasusApp:
         # Start the Pegasus Interface
         self.pg = PegasusInterface()
 
-        self.pg.set_global_coordinates(22.877292513756593, 120.206613535708, 0.0)
+        self.pg.set_global_coordinates(*cfg["world"]["global_coordinates"])
         
         # Acquire the World, .i.e, the singleton that controls that is a one stop shop for setting up physics,
         # spawning asset primitives, etc.
         self.pg._world = World(**self.pg._world_settings)
         self.world = self.pg.world
 
-        # Launch one of the worlds provided by NVIDIA
-        self.pg.load_environment(SIMULATION_ENVIRONMENTS["Curved Gridroom"])
-        self.add_apriltag(self.world.stage, "/World/landing_pad", "/home/austin/PegasusSimulator/assets/tag36h11_id0.png", size=0.5, pos=(0.0, 0.0, 0.002))   # 2 mm up to avoid z-fighting with the floor
+        # Open water by default; an NVIDIA environment can be chosen in the config instead
+        if cfg["world"].get("environment"):
+            self.pg.load_environment(SIMULATION_ENVIRONMENTS[cfg["world"]["environment"]])
+        stage = self.world.stage
+        water = cfg["water"]
+        add_water_surface(stage, level=water["level"], size=water["size"])
+
+        # Fixed pier the drone takes off from
+        pier = cfg["pier"]
+        if pier["enabled"]:
+            FixedCuboid(prim_path="/World/pier", name="pier", position=np.array(pier["position"]),
+                        scale=np.array(pier["scale"]), size=1.0, color=np.array([0.4, 0.4, 0.4]))
+
+        # Floating box with the AprilTag on its deck. The tag is a child prim of the box, so it rides the waves.
+        plat = cfg["platform"]
+        self.platform = FloatingPlatform(stage, water_level=water["level"], **plat)
+        tag = cfg["apriltag"]
+        self.add_apriltag(stage, plat["path"] + "/landing_pad", os.path.join(REPO_ROOT, tag["image"]), size=tag["size"],
+                          pos=(*tag["offset"], self.platform.deck_height + 0.002))  # 2 mm above the deck to avoid z-fighting
         
         # cube_2 = self.world.scene.add(
         #     DynamicCuboid(
@@ -111,6 +145,7 @@ class PegasusApp:
         
 
         # Create the vehicle
+        drone = cfg["drone"]
         # Try to spawn the selected robot in the world to the specified namespace
         config_multirotor = MultirotorConfig()
         # Create the multirotor configuration
@@ -124,26 +159,36 @@ class PegasusApp:
             PX4MavlinkBackend(mavlink_config), 
             ROS2Backend(vehicle_id=1, 
                         config={
-                            "namespace": 'drone', 
+                            "namespace": drone["ros2_namespace"], 
                             "pub_sensors": False,
                             "pub_graphical_sensors": True,
                             "pub_state": True,
                             "sub_control": False,})]
 
         # Create a camera and lidar sensors
-        config_multirotor.graphical_sensors = [MonocularCamera("camera", config={"update_rate": 60.0, "depth": False, "resolution": (640, 480), "orientation": np.array([0.0, 90.0, 0.0])})]
+        cam = drone["camera"]
+        config_multirotor.graphical_sensors = [MonocularCamera("camera", config={
+            "update_rate": cam["update_rate"],
+            "depth": cam["depth"],
+            "resolution": tuple(cam["resolution"]),
+            "orientation": np.array(cam["orientation"]),
+            "position": np.array(cam["position"]),
+        })]
         
         Multirotor(
             "/World/quadrotor",
             ROBOTS['Iris'],
             0,
-            [0.0, 0.0, 0.07],
-            Rotation.from_euler("XYZ", [0.0, 0.0, 0.0], degrees=True).as_quat(),
+            drone["position"],
+            Rotation.from_euler("XYZ", [0.0, 0.0, drone["yaw_deg"]], degrees=True).as_quat(),
             config=config_multirotor,
         )
 
         # Reset the simulation environment so that all articulations (aka robots) are initialized
         self.world.reset()
+
+        # Buoyancy, wave and drag forces on the floating box, every physics step
+        self.world.add_physics_callback("floating_platform", self.platform.physics_step)
 
         # Auxiliar variable for the timeline callback example
         self.stop_sim = False
@@ -199,11 +244,16 @@ class PegasusApp:
         pbr.CreateInput("diffuseColor", Sdf.ValueTypeNames.Color3f).ConnectToSource(rgb_out)
         mat.CreateSurfaceOutput().ConnectToSource(pbr.CreateOutput("surface", Sdf.ValueTypeNames.Token))
         UsdShade.MaterialBindingAPI(mesh).Bind(mat)
-        
+        return mesh.GetPrim()
+
 def main():
 
+    with open(args.config) as f:
+        cfg = yaml.safe_load(f)
+    carb.log_warn(f"Loaded scene config: {args.config}")
+
     # Instantiate the template app
-    pg_app = PegasusApp()
+    pg_app = PegasusApp(cfg)
 
     # Run the application loop
     pg_app.run()
