@@ -53,6 +53,40 @@ from scipy.spatial.transform import Rotation
 # Floating box + water (buoyancy ported from leonlime/isaac_underwater), lives next to this script
 from floating_platform import FloatingPlatform, add_water_surface
 
+# rclpy is importable once the Pegasus ROS 2 backend (and with it the Isaac ROS 2 bridge) is loaded
+import rclpy
+from std_msgs.msg import Bool, Empty
+
+
+class PlatformControl:
+    """Switch the platform's drift and reset it from ROS 2, e.g. once the landing stack is up:
+
+        ros2 topic pub --once /platform/drift std_msgs/msg/Bool "{data: true}"
+        ros2 topic pub --once /platform/reset std_msgs/msg/Empty "{}"
+    """
+
+    def __init__(self, platform):
+        self.platform = platform
+        try:
+            rclpy.init()
+        except Exception:
+            pass  # already initialised by the Pegasus ROS 2 backend
+        self.node = rclpy.create_node("platform_control")
+        self.node.create_subscription(Bool, "/platform/drift", self._on_drift, 10)
+        self.node.create_subscription(Empty, "/platform/reset", self._on_reset, 10)
+        carb.log_warn(f"Platform drift {'ON' if platform.drift_enabled else 'OFF'}; "
+                      "toggle with /platform/drift (std_msgs/Bool), reset with /platform/reset (std_msgs/Empty)")
+
+    def _on_drift(self, msg):
+        self.platform.drift_enabled = msg.data
+        carb.log_warn(f"Platform drift {'ON' if msg.data else 'OFF'}")
+
+    def _on_reset(self, _msg):
+        self.platform.request_reset()
+
+    def spin_once(self):
+        rclpy.spin_once(self.node, timeout_sec=0)
+
 class PegasusApp:
     """
     A Template class that serves as an example on how to build a simple Isaac Sim standalone App.
@@ -190,6 +224,9 @@ class PegasusApp:
         # Buoyancy, wave and drag forces on the floating box, every physics step
         self.world.add_physics_callback("floating_platform", self.platform.physics_step)
 
+        # /platform/drift and /platform/reset
+        self.platform_control = PlatformControl(self.platform)
+
         # Auxiliar variable for the timeline callback example
         self.stop_sim = False
 
@@ -205,6 +242,7 @@ class PegasusApp:
         while simulation_app.is_running() and not self.stop_sim:
             # Update the UI of the app and perform the physics step
             self.world.step(render=True)
+            self.platform_control.spin_once()
 
         # Cleanup and stop
         carb.log_warn("PegasusApp Simulation App is closing.")

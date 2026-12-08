@@ -35,6 +35,7 @@ class FloatingPlatform:
         wave_period=3.0,             # s
         wave_direction_deg=0.0,      # direction the waves travel to, in the XY plane
         current=(0.0, 0.0),          # constant horizontal force on the hull (N), simple drift
+        drift_enabled=True,          # apply the current; switch at runtime with .drift_enabled
         drag_coeff=(60.0, 60.0, 160.0),  # linear drag per sample point (N per m/s), x/y/z
         grid=3,                      # grid x grid buoyancy sample points on the hull bottom
         water_density=1000.0,
@@ -49,6 +50,8 @@ class FloatingPlatform:
         d = np.radians(wave_direction_deg)
         self.wave_dir = np.array([np.cos(d), np.sin(d)])
         self.current = np.array([current[0], current[1], 0.0])
+        self.drift_enabled = bool(drift_enabled)
+        self._reset_requested = False
         self.drag = np.array(drag_coeff)
         self.rho = water_density
         self.g = 9.81
@@ -63,7 +66,8 @@ class FloatingPlatform:
         # Start floating at equilibrium draft so it does not drop in
         draft = min(self.mass / (self.rho * self.L * self.W), self.H)
         z0 = water_level - self.H / 2 + draft
-        self._build(stage, (position[0], position[1], z0))
+        self._start_pos = (float(position[0]), float(position[1]), float(z0))
+        self._build(stage, self._start_pos)
 
         self._dc = None
         self._rb = _dynamic_control.INVALID_HANDLE
@@ -94,6 +98,17 @@ class FloatingPlatform:
         phase = self.k * (self.wave_dir[0] * x + self.wave_dir[1] * y) - self.omega * t
         return self.water_level + self.amp * np.sin(phase)
 
+    def request_reset(self):
+        """Move the box back to its start pose with zero velocity on the next physics step."""
+        self._reset_requested = True
+
+    def _reset_pose(self):
+        tf = _dynamic_control.Transform(self._start_pos, (0.0, 0.0, 0.0, 1.0))
+        self._dc.set_rigid_body_pose(self._rb, tf)
+        self._dc.set_rigid_body_linear_velocity(self._rb, carb._carb.Float3(0.0, 0.0, 0.0))
+        self._dc.set_rigid_body_angular_velocity(self._rb, carb._carb.Float3(0.0, 0.0, 0.0))
+        carb.log_warn(f"Floating platform reset to {self._start_pos}")
+
     def physics_step(self, dt):
         self.time += dt
 
@@ -103,6 +118,14 @@ class FloatingPlatform:
             self._rb = self._dc.get_rigid_body(self.path)
             if self._rb == _dynamic_control.INVALID_HANDLE:
                 return  # physics not ready yet
+
+        if self._reset_requested:
+            self._reset_requested = False
+            try:
+                self._reset_pose()
+            except Exception as e:  # keep the sim running if the API differs on this Isaac version
+                carb.log_error(f"Floating platform reset failed: {e}")
+            return
 
         pose = self._dc.get_rigid_body_pose(self._rb)
         p = np.array([pose.p.x, pose.p.y, pose.p.z])
@@ -133,7 +156,7 @@ class FloatingPlatform:
             at = pw + up * depth / 2
             self._dc.apply_body_force(self._rb, carb._carb.Float3(*force), carb._carb.Float3(*at), True)
 
-        if submerged_total > 0.0:
+        if self.drift_enabled and submerged_total > 0.0:
             f = self.current * submerged_total / len(self.points_body)
             self._dc.apply_body_force(self._rb, carb._carb.Float3(*f), carb._carb.Float3(*p), True)
 

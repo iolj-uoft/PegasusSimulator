@@ -20,13 +20,14 @@ pier:                        # fixed take-off pier for the drone; set enabled: f
 platform:                    # kwargs of floating_platform.FloatingPlatform
   path: /World/usv
   position: [2.0, 0.0]       # x, y; z is set to the equilibrium draft
-  size: [1.0, 1.0, 0.3]      # length, width, height
+  size: [1.0, 1.0, 0.4]      # length, width, height
   mass: 120.0
-  wave_amplitude: 0.05
-  wave_length: 6.0
-  wave_period: 3.0
-  wave_direction_deg: 0.0
-  current: [50.0, 5.0]        # constant horizontal force (N), makes the box drift
+  wave_amplitude: 0.15
+  wave_length: 4.0
+  wave_period: 1.0
+  wave_direction_deg: 13.0
+  current: [1000.0, 0.0]        # constant horizontal force (N), makes the box drift
+  drift_enabled: false         # start without the current; switch on with /platform/drift (see the script)
   drag_coeff: [60.0, 60.0, 160.0]
   grid: 3
   water_density: 1000.0
